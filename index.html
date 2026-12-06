@@ -16,44 +16,49 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="mascot sm"><div class="bob"><div class="blob"><div class="shine"></div><div class="eyes"><i></i><i></i></div><div class="mouth"></div><div class="blush l"></div><div class="blush r"></div></div><div class="shadow"></div></div></div>
-        <div><h1>Nova</h1><p id="status">Ready</p></div>
+        <div class="avatar-slot sm"></div>
+        <div class="brand-text"><h1>Nova</h1><p id="status">Ready</p></div>
       </div>
       <div class="actions">
-        <button id="speakToggle" class="icon-btn" title="Voice replies">🔊</button>
-        <button id="musicBtn" class="icon-btn" title="Music">🎵</button>
-        <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
-        <button id="themeBtn" class="icon-btn" title="Toggle theme">🌙</button>
+        <button class="icon-btn" id="newChatBtn" title="New chat (saves this one)" data-i="plus"></button>
+        <button class="icon-btn" id="historyBtn" title="Chat history" data-i="history"></button>
+        <button class="icon-btn" id="focusBtn" title="Focus timer" data-i="timer"></button>
+        <button class="icon-btn" id="musicBtn" title="Music" data-i="music"></button>
+        <button class="icon-btn" id="speakBtn" title="Voice replies"></button>
+        <button class="icon-btn danger hidden" id="stopSpeakBtn" title="Stop talking" data-i="stop"></button>
+        <button class="icon-btn" id="themeBtn" title="Theme"></button>
+        <button class="icon-btn" id="settingsBtn" title="Settings" data-i="settings"></button>
       </div>
     </header>
 
     <main id="chat" class="chat">
-      <div class="welcome">
-        <div class="mascot"><div class="bob"><div class="blob"><div class="shine"></div><div class="eyes"><i></i><i></i></div><div class="mouth"></div><div class="blush l"></div><div class="blush r"></div></div><div class="shadow"></div></div></div>
-        <h2>Hi, I'm Nova 👋</h2>
-        <p>Type or tap the mic and talk to me. Ask me anything, or try a command below.</p>
+      <div id="welcome" class="welcome">
+        <div class="avatar-slot big"></div>
+        <h2>Hi, I'm Nova</h2>
+        <p>Type or tap the mic. Try a shortcut below, or say <em>"help"</em> to see everything I can do.</p>
         <div class="chips">
           <button class="chip" data-q="open YouTube">Open YouTube</button>
-          <button class="chip" data-q="timer 5 minutes">Timer 5 min</button>
-          <button class="chip" data-q="note buy milk tomorrow">Save a note</button>
-          <button class="chip" data-q="what is the time">What time is it?</button>
-          <button class="chip" data-q="roll a dice">Roll dice</button>
+          <button class="chip" data-q="youtube lo-fi study music">Lo-fi music</button>
+          <button class="chip" data-q="start focus">Start focus</button>
+          <button class="chip" data-q="add task study math">Add a task</button>
+          <button class="chip" data-q="weather">Weather</button>
           <button class="chip" data-q="help">What can you do?</button>
         </div>
       </div>
+      <div id="msgs" class="msgs"></div>
     </main>
 
     <form id="composer" class="composer">
-      <button type="button" id="micBtn" class="mic" title="Speak">🎤</button>
+      <button type="button" id="micBtn" class="mic" title="Speak"></button>
       <input id="input" autocomplete="off" placeholder="Message Nova…">
-      <button type="submit" class="send" title="Send">➤</button>
+      <button type="submit" class="send" title="Send" data-i="send"></button>
     </form>
   </div>
 
   <!-- Settings -->
-  <div id="modal" class="modal hidden">
+  <div id="settingsModal" class="modal hidden">
     <div class="card">
-      <h3>Settings</h3>
+      <div class="card-head"><h3>Settings</h3><button class="x" data-close="settingsModal" data-i="close"></button></div>
       <label>Gemini API key (free)
         <input id="apiKey" type="password" placeholder="AIza...">
       </label>
@@ -65,23 +70,67 @@
       <label>YouTube Data API key (optional, for searching videos)
         <input id="ytKey" type="password" placeholder="AIza...">
       </label>
-      <p class="hint">Get a free key at aistudio.google.com/apikey (no card needed). It is saved only in this browser.</p>
+      <p class="hint">Get a free Gemini key at aistudio.google.com/apikey. Keys are saved only in this browser.</p>
+      <p class="hint" id="helperStatus">Desktop helper: not checked yet</p>
       <div class="row">
-        <button id="closeSettings">Close</button>
+        <button data-close="settingsModal">Close</button>
+        <button id="checkHelperBtn">Check helper</button>
         <button id="saveSettings" class="primary">Save</button>
       </div>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div id="historyModal" class="modal hidden">
+    <div class="card">
+      <div class="card-head"><h3>Chat history</h3><button class="x" data-close="historyModal" data-i="close"></button></div>
+      <p class="hint">Saved chats. Opening one saves your current chat first.</p>
+      <div id="historyList" class="list"></div>
+    </div>
+  </div>
+
+  <!-- Focus -->
+  <div id="focusModal" class="modal hidden">
+    <div class="card wide">
+      <div class="card-head"><h3>Focus timer</h3><button class="x" data-close="focusModal" data-i="close"></button></div>
+      <div class="ring-wrap">
+        <svg class="ring" viewBox="0 0 120 120">
+          <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+          <circle id="ringFg" class="ring-fg" cx="60" cy="60" r="52"></circle>
+        </svg>
+        <div class="ring-text">
+          <div id="ringTime">25:00</div>
+          <div id="ringMode">Focus</div>
+        </div>
+      </div>
+      <div class="row center">
+        <button id="pomoStart" class="primary">Start</button>
+        <button id="pomoReset">Reset</button>
+        <button id="pomoSkip">Skip</button>
+      </div>
+      <div class="grid2">
+        <label>Focus minutes<input id="focusMin" type="number" min="1" max="120" value="25"></label>
+        <label>Break minutes<input id="breakMin" type="number" min="1" max="60" value="5"></label>
+      </div>
+      <p class="hint">Every 4 focus sessions gives you a longer break. <span id="pomoCount">Sessions done: 0</span></p>
+      <div class="divider"></div>
+      <h4>Focus music</h4>
+      <div class="row">
+        <input id="focusQuery" placeholder="Paste a YouTube link or search lo-fi">
+        <button id="focusPlay" class="primary">Play</button>
+      </div>
+      <div id="focusPlayer" class="focus-player"></div>
     </div>
   </div>
 
   <!-- Music -->
   <div id="musicModal" class="modal hidden">
     <div class="card">
-      <h3>Music player</h3>
+      <div class="card-head"><h3>Music player</h3><button class="x" data-close="musicModal" data-i="close"></button></div>
       <input id="musicFiles" type="file" accept="audio/*" multiple>
-      <ul id="playlist"></ul>
+      <ul id="playlist" class="list"></ul>
       <div class="row">
-        <button id="stopMusic">■ Stop</button>
-        <button id="closeMusic">Close</button>
+        <button id="stopMusic" data-i-label="stop">Stop</button>
       </div>
     </div>
   </div>
