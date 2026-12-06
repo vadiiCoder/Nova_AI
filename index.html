@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Nova Assistant</title>
+  <meta name="theme-color" content="#6366f1">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-orbs"><span></span><span></span></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">N</div>
+        <div><h1>Nova</h1><p id="status">Ready</p></div>
+      </div>
+      <div class="actions">
+        <button id="speakToggle" class="icon-btn" title="Voice replies">🔊</button>
+        <button id="musicBtn" class="icon-btn" title="Music">🎵</button>
+        <button id="settingsBtn" class="icon-btn" title="Settings">⚙️</button>
+        <button id="themeBtn" class="icon-btn" title="Toggle theme">🌙</button>
+      </div>
+    </header>
+
+    <main id="chat" class="chat">
+      <div class="welcome">
+        <h2>Hi, I'm Nova 👋</h2>
+        <p>Type or tap the mic and talk to me. Ask me anything, or try a command below.</p>
+        <div class="chips">
+          <button class="chip" data-q="open YouTube">Open YouTube</button>
+          <button class="chip" data-q="timer 5 minutes">Timer 5 min</button>
+          <button class="chip" data-q="note buy milk tomorrow">Save a note</button>
+          <button class="chip" data-q="what is the time">What time is it?</button>
+          <button class="chip" data-q="Give me a fun fact about space">Fun fact</button>
+        </div>
+      </div>
+    </main>
+
+    <form id="composer" class="composer">
+      <button type="button" id="micBtn" class="mic" title="Speak">🎤</button>
+      <input id="input" autocomplete="off" placeholder="Message Nova…">
+      <button type="submit" class="send" title="Send">➤</button>
+    </form>
+  </div>
+
+  <!-- Settings -->
+  <div id="modal" class="modal hidden">
+    <div class="card">
+      <h3>Settings</h3>
+      <label>Gemini API key (free)
+        <input id="apiKey" type="password" placeholder="AIza...">
+      </label>
+      <label>Model
+        <select id="model">
+          <option value="gemini-2.5-flash">Gemini 2.5 Flash (smarter)</option>
+          <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (fastest)</option>
+        </select>
+      </label>
+      <p class="hint">Get a free key at aistudio.google.com/apikey (no card needed). It is saved only in this browser.</p>
+      <div class="row">
+        <button id="closeSettings">Close</button>
+        <button id="saveSettings" class="primary">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Music -->
+  <div id="musicModal" class="modal hidden">
+    <div class="card">
+      <h3>Music player</h3>
+      <input id="musicFiles" type="file" accept="audio/*" multiple>
+      <ul id="playlist"></ul>
+      <div class="row">
+        <button id="stopMusic">■ Stop</button>
+        <button id="closeMusic">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
