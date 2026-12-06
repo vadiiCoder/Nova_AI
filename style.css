@@ -233,3 +233,8 @@ body.focus .avatar-slot.big { filter: drop-shadow(0 0 22px rgba(124,92,255,.6));
 .msg-speak { position: absolute; right: 8px; bottom: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; opacity: .8; }
 .msg-speak:hover { color: var(--accent); opacity: 1; }
 .msg-speak .ico { width: 16px; height: 16px; }
+
+.resume { margin: 14px auto 0; padding: 14px; max-width: 440px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.resume p { margin-bottom: 10px; color: var(--text); font-size: 14px; }
+.resume button { padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font-weight: 600; }
+.resume button.primary { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: 0; }

@@ -207,7 +207,8 @@ $("micBtn").onclick = () => {
 };
 
 /* ---------- Chat (saved automatically) ---------- */
-let chat = JSON.parse(localStorage.getItem(LS.current) || "[]"); // {role:'user'|'bot', text} or {role:'bot', video:{id,title}}
+let chat = []; // the chat you are looking at (always starts empty)
+let pending = JSON.parse(localStorage.getItem(LS.current) || "[]"); // unfinished chat from last visit // {role:'user'|'bot', text} or {role:'bot', video:{id,title}}
 const saveCurrent = () => localStorage.setItem(LS.current, JSON.stringify(chat));
 const scrollBottom = () => { const c = $("chat"); c.scrollTop = c.scrollHeight; };
 
@@ -240,8 +241,19 @@ function renderAll() {
   $("msgs").innerHTML = "";
   chat.forEach(renderMsg);
   $("welcome").classList.toggle("hidden", chat.length > 0);
+  paintResume();
   scrollBottom();
 }
+function paintResume() {
+  const show = chat.length === 0 && pending.length > 0;
+  $("resumeBox").classList.toggle("hidden", !show);
+  if (show) {
+    const first = pending.find((m) => m.role === "user" && m.text);
+    $("resumeText").textContent = `Unfinished chat: "${first ? first.text.slice(0, 40) : "Chat"}" (${pending.length} messages)`;
+  }
+}
+$("resumeContinue").onclick = () => { chat = pending; pending = []; saveCurrent(); renderAll(); };
+$("resumeNew").onclick = () => { resolvePending(); renderAll(); flashStatus("New chat"); };
 function addMsg(role, text) {
   chat.push({ role, text });
   saveCurrent();
@@ -269,16 +281,24 @@ function typingBubble() {
 /* ---------- Chat history (new chat saves the old one) ---------- */
 const getSessions = () => JSON.parse(localStorage.getItem(LS.sessions) || "[]");
 const setSessions = (s) => localStorage.setItem(LS.sessions, JSON.stringify(s.slice(0, 50)));
-function saveChatToHistory() {
-  const real = chat.filter((m) => m.text || m.video);
+function saveToHistory(msgs) {
+  const real = msgs.filter((m) => m.text || m.video);
   if (!real.length) return false;
   const first = real.find((m) => m.role === "user" && m.text);
   const title = first ? first.text.slice(0, 48) : "Chat";
   setSessions([{ id: Date.now(), title, date: new Date().toLocaleString(), messages: real }, ...getSessions()]);
   return true;
 }
+function saveChatToHistory() { return saveToHistory(chat); }
+// Moves an unfinished chat from the home screen into history (so nothing is lost).
+function resolvePending() {
+  if (pending.length) { saveToHistory(pending); pending = []; }
+  localStorage.removeItem(LS.current);
+}
 function newChat() {
-  const saved = saveChatToHistory();
+  const hadPending = pending.length > 0;
+  resolvePending();
+  const saved = saveChatToHistory() || hadPending;
   chat = [];
   saveCurrent();
   renderAll();
@@ -294,6 +314,7 @@ function openSession(id) {
   const s = getSessions().find((x) => x.id === id);
   if (!s) return;
   setSessions(getSessions().filter((x) => x.id !== id));
+  resolvePending();
   if (chat.length) saveChatToHistory();
   chat = s.messages;
   saveCurrent();
@@ -968,6 +989,7 @@ $("fileInput").onchange = async (e) => {
   e.target.value = "";
   if (!f) return;
   wake();
+  if (pending.length) resolvePending();
   addMsg("user", "📎 " + f.name);
   const dots = typingBubble();
   try {
@@ -1026,6 +1048,7 @@ function handleInput(raw, fromVoice = false) {
   const text = raw.trim();
   if (!text) return;
   wake();
+  if (pending.length) resolvePending(); // typing without choosing starts a new chat
   lastFromVoice = fromVoice;
   addMsg("user", text);
   const local = localCommand(text);
