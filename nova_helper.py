@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 Nova Desktop Helper
--------------------
-Lets the Nova web app open folders, create folders, open apps and close apps on THIS computer.
-Listens only on 127.0.0.1 (your own PC). Uses only Python's built-in libraries.
+Lets the Nova web app open folders, create folders, open apps and close apps on THIS computer,
+and fetch YouTube transcripts. Listens only on 127.0.0.1 (your PC). Built-in Python libraries only,
+except the optional transcript tool (pip install youtube-transcript-api).
 
 Run:  python nova_helper.py   (keep this window open while you use Nova)
 """
@@ -17,12 +17,13 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 HOST, PORT = "127.0.0.1", 8765
-ALLOWED_ORIGINS = ("http://localhost", "http://127.0.0.1")   # your own PC
-ALLOWED_SUFFIXES = (".github.io",)                           # your Nova site on GitHub Pages
+ALLOWED_ORIGINS = ("http://localhost", "http://127.0.0.1")
+ALLOWED_SUFFIXES = (".github.io",)
 OS = platform.system()
 HOME = Path.home()
 KNOWN = {"downloads": "Downloads", "desktop": "Desktop", "documents": "Documents",
          "pictures": "Pictures", "music": "Music", "videos": "Videos"}
+_APPS = None  # cache of apps Windows knows about
 
 
 def norm(s):
@@ -45,39 +46,51 @@ def open_path(p):
         subprocess.Popen(["xdg-open", str(p)])
 
 
-# ----- Finding apps on Windows: Start Menu shortcuts, PATH, then Windows' own launcher -----
-START_DIRS = [
-    Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
-    Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs",
-]
+def windows_apps():
+    """Every app in the Start menu (classic programs AND Store apps like Calculator)."""
+    global _APPS
+    if _APPS is None:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", "Get-StartApps | ConvertTo-Json -Compress"],
+            capture_output=True, text=True).stdout.strip()
+        try:
+            data = json.loads(out) if out else []
+        except json.JSONDecodeError:
+            data = []
+        if isinstance(data, dict):
+            data = [data]
+        _APPS = [(a.get("Name", ""), a.get("AppID", "")) for a in data if a.get("Name")]
+    return _APPS
 
 
-def find_shortcut(name):
+def find_app(name):
     q = norm(name)
     best = None
-    for d in START_DIRS:
-        if not d.exists():
+    for app_name, app_id in windows_apps():
+        n = norm(app_name)
+        if not n:
             continue
-        for lnk in d.rglob("*.lnk"):
-            stem = norm(lnk.stem)
-            if q and (q == stem or q in stem):
-                if best is None or len(stem) < len(norm(best.stem)):
-                    best = lnk
+        if q == n or q in n or (n in q and len(n) >= 4):
+            if best is None or len(n) < len(norm(best[0])):
+                best = (app_name, app_id)
     return best
 
 
 def open_app(name):
     if OS == "Windows":
-        lnk = find_shortcut(name)
-        if lnk:
-            os.startfile(str(lnk))
-            return f"Opened {lnk.stem}"
+        found = find_app(name)
+        if found:
+            app_name, app_id = found
+            if app_id.lower().endswith(".exe") or "\\" in app_id:
+                os.startfile(app_id)
+            else:
+                subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{app_id}"])
+            return f"Opened {app_name}"
         exe = shutil.which(name) or shutil.which(name + ".exe")
         if exe:
             subprocess.Popen([exe])
             return f"Opened {Path(exe).stem}"
-        subprocess.Popen(f'start "" "{name}"', shell=True)
-        return f"Trying to open {name}…"
+        return f"I couldn't find an app called {name}. Say 'list apps' to see the names I know."
     if OS == "Darwin":
         r = subprocess.run(["open", "-a", name], capture_output=True, text=True)
         return f"Opened {name}" if r.returncode == 0 else f"Couldn't find an app called {name}."
@@ -108,6 +121,23 @@ def close_app(name):
         return f"Closed {name}" if r.returncode == 0 else f"Couldn't close {name}."
     r = subprocess.run(["pkill", "-f", name], capture_output=True, text=True)
     return f"Closed {name}" if r.returncode == 0 else f"Couldn't find {name} running."
+
+
+def get_transcript(video_id):
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi
+    except ImportError:
+        return None, ("Transcripts need one small tool. Open Command Prompt and run: "
+                      "pip install youtube-transcript-api  (then restart nova_helper.py)")
+    try:
+        api = YouTubeTranscriptApi()
+        if hasattr(api, "fetch"):
+            text = " ".join(s.text for s in api.fetch(video_id))
+        else:
+            text = " ".join(s["text"] for s in YouTubeTranscriptApi.get_transcript(video_id))
+        return text, f"Transcript ready ({len(text.split())} words)."
+    except Exception as e:
+        return None, f"No captions found for this video ({e.__class__.__name__}). Try another video."
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -156,6 +186,7 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return self._json(400, {"message": "Bad request"})
         name = (data.get("name") or "").strip()
+        text = None
         try:
             if self.path == "/open-folder":
                 p = resolve(name)
@@ -173,11 +204,20 @@ class Handler(BaseHTTPRequestHandler):
                 msg = open_app(name)
             elif self.path == "/close-app":
                 msg = close_app(name)
+            elif self.path == "/list-apps":
+                names = sorted({n for n, _ in windows_apps()}) if OS == "Windows" else []
+                msg = ("Apps I can open: " + ", ".join(names[:120])) if names else "App list is only available on Windows."
+            elif self.path == "/transcript":
+                vid = data.get("id", "")
+                if not re.fullmatch(r"[\w-]{11}", vid):
+                    msg = "That isn't a valid YouTube video."
+                else:
+                    text, msg = get_transcript(vid)
             else:
                 msg = "Unknown action."
         except Exception as e:
             msg = f"Error: {e}"
-        self._json(200, {"message": msg})
+        self._json(200, {"message": msg, "text": text or ""})
 
     def log_message(self, *args):
         pass

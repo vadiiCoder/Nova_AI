@@ -26,6 +26,7 @@
         <button class="icon-btn" id="musicBtn" title="Music" data-i="music"></button>
         <button class="icon-btn" id="speakBtn" title="Voice replies"></button>
         <button class="icon-btn danger hidden" id="stopSpeakBtn" title="Stop talking" data-i="stop"></button>
+        <button class="icon-btn" id="exportBtn" title="Export chat" data-i="download"></button>
         <button class="icon-btn" id="themeBtn" title="Theme"></button>
         <button class="icon-btn" id="settingsBtn" title="Settings" data-i="settings"></button>
       </div>
@@ -50,9 +51,16 @@
 
     <form id="composer" class="composer">
       <button type="button" id="micBtn" class="mic" title="Speak"></button>
+      <button type="button" id="attachBtn" class="attach" title="Attach a file (txt, pdf, docx, md…)"></button>
+      <input type="file" id="fileInput" class="hidden" accept=".txt,.md,.csv,.json,.html,.htm,.js,.py,.pdf,.docx">
       <input id="input" autocomplete="off" placeholder="Message Nova…">
       <button type="submit" class="send" title="Send" data-i="send"></button>
     </form>
+    <div id="readBar" class="readbar hidden">
+      <span id="readLabel">Reading…</span>
+      <button id="readPause" title="Pause / resume"></button>
+      <button id="readStop" title="Stop reading"></button>
+    </div>
   </div>
 
   <!-- Settings -->

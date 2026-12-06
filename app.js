@@ -56,6 +56,18 @@ const ICONS = {
   check: '<polyline points="20 6 9 17 4 12"/>',
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'
 };
+ICONS.settings = (() => {
+  const pts = [], teeth = 8, cx = 12, cy = 12, ro = 9.5, ri = 7.5, step = (2 * Math.PI) / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step;
+    [[ri, a - step * 0.3], [ro, a - step * 0.15], [ro, a + step * 0.15], [ri, a + step * 0.3]]
+      .forEach(([r, t]) => pts.push((cx + r * Math.cos(t)).toFixed(2) + " " + (cy + r * Math.sin(t)).toFixed(2)));
+  }
+  return `<path d="M${pts.join(" L")} Z"/><circle cx="12" cy="12" r="3"/>`;
+})();
+ICONS.headphones = '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-7h3z"/><path d="M3 19a2 2 0 0 0 2 2h1v-7H3z"/>';
+ICONS.paperclip = '<path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/>';
+ICONS.download = '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>';
 function icon(name) {
   return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
 }
@@ -166,6 +178,7 @@ function speak(text, fromVoice = false) {
   speechSynthesis.speak(u);
 }
 function stopSpeaking() {
+  stopReading();
   speechSynthesis.cancel();
   setState("talking", false);
   $("stopSpeakBtn").classList.add("hidden");
@@ -208,7 +221,18 @@ function renderMsg(m) {
   const el = document.createElement("div");
   el.className = "msg " + (m.role === "user" ? "user" : "bot");
   if (m.video) { el.classList.add("video"); el.innerHTML = videoHTML(m.video.id, m.video.title); }
-  else el.textContent = m.text;
+  else {
+    el.textContent = m.text;
+    if (m.role !== "user" && m.text && m.text.length > 20) {
+      el.classList.add("has-speak");
+      const b = document.createElement("button");
+      b.className = "msg-speak";
+      b.title = "Read aloud";
+      b.innerHTML = icon("headphones");
+      b.onclick = () => readAloud(m.text, "Reading reply");
+      el.appendChild(b);
+    }
+  }
   $("msgs").appendChild(el);
   return el;
 }
@@ -635,6 +659,32 @@ function localCommand(text) {
   const t = text.toLowerCase().trim();
   let m;
 
+  // Files, transcripts, quizzes, export
+  if (/^(read|read it|read aloud|read this|read the file|read the text)$/.test(t)) {
+    if (!lastFileText) return "Attach a file with 📎 first, or paste a YouTube link and type 'transcript'.";
+    readAloud(lastFileText, "Reading file");
+    return "";
+  }
+  if (/^summari[sz]e( it| this| the file| the text)?$/.test(t)) {
+    if (!lastFileText) return "Attach a file with 📎 first.";
+    askAI("Summarize the attached file.", false, "Summarize this in 5 short bullet points. Ignore the usual word limit.\n\n" + lastFileText.slice(0, 15000));
+    return "";
+  }
+  if (/^(quiz me|make a quiz|quiz)( on (it|this|the file))?$/.test(t)) {
+    if (!lastFileText) return "Attach a file with 📎 first.";
+    askAI("Make a quiz.", false, "Create 5 multiple-choice quiz questions from this text. Put the answers at the end. Ignore the usual word limit.\n\n" + lastFileText.slice(0, 15000));
+    return "";
+  }
+  if (/transcript|summari[sz]e (the )?video|video text|video summary|captions/.test(t)) {
+    const link = text.match(YT_RE);
+    const id = link ? link[1] : lastVideoId;
+    if (!id) return "Paste a YouTube link first, then type 'transcript'.";
+    getTranscript(id, /summari[sz]e/.test(t));
+    return "";
+  }
+  if (/^(export|save|download) chat$/.test(t)) { exportChat(); return "Downloaded your chat as a .md file. 📄"; }
+  if (/^(list|show) apps$/.test(t)) { runHelper("list-apps"); return ""; }
+
   // Speech control
   if (/^(stop|be quiet|stop talking|shut up|silence)$/.test(t)) {
     stopSpeaking();
@@ -648,7 +698,11 @@ function localCommand(text) {
 
   // YouTube
   const yt = text.match(YT_RE);
-  if (yt) { addVideo(yt[1]); return "Playing it here in Nova."; }
+  if (yt) {
+    lastVideoId = yt[1];
+    addVideo(yt[1]);
+    return "Playing it here. Type 'transcript' to turn this video into text, or 'summarize video'.";
+  }
   if ((m = t.match(/^(?:play|watch|search|find)?\s*(?:a )?(?:youtube|video)\s+(?:video\s+)?(?:of |for |about )?(.+)$/)) ||
       (m = t.match(/^play\s+(.+?)\s+(?:on )?youtube$/))) {
     youtubeSearch(m[1].trim());
@@ -769,7 +823,7 @@ function localCommand(text) {
 }
 
 /* ---------- AI (free Google Gemini API) ---------- */
-async function askAI(text, fromVoice) {
+async function askAI(text, fromVoice, override = null) {
   const key = localStorage.getItem(LS.geminiKey);
   if (!key) {
     addMsg("bot", "Add your free Gemini key in ⚙️ Settings first. Get one at aistudio.google.com/apikey");
@@ -786,6 +840,7 @@ async function askAI(text, fromVoice) {
       .slice(-20)
       .map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }));
     while (contents.length && contents[0].role !== "user") contents.shift();
+    if (override) contents.push({ role: "user", parts: [{ text: override }] });
 
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
@@ -811,6 +866,160 @@ async function askAI(text, fromVoice) {
   setState("thinking", false);
   setStatus("Ready");
 }
+
+/* ---------- Files, read-aloud, transcripts, export ---------- */
+let lastFileText = "";
+let lastVideoId = "";
+const readState = { chunks: [], i: 0, paused: false, active: false };
+const loaded = {};
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+const MAMMOTH = "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js";
+
+function loadScript(src) {
+  if (!loaded[src]) {
+    loaded[src] = new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = res;
+      s.onerror = () => rej(new Error("couldn't load a helper library. Check your internet."));
+      document.head.appendChild(s);
+    });
+  }
+  return loaded[src];
+}
+
+// Long text is split into short pieces, because browsers stop reading very long text.
+function splitForSpeech(text) {
+  const parts = [];
+  (text.replace(/\s+/g, " ").match(/[^.!?]+[.!?]*/g) || []).forEach((s) => {
+    s = s.trim();
+    while (s.length > 200) {
+      let cut = s.lastIndexOf(" ", 200);
+      if (cut < 60) cut = 200;
+      parts.push(s.slice(0, cut));
+      s = s.slice(cut).trim();
+    }
+    if (s) parts.push(s);
+  });
+  return parts;
+}
+function readAloud(text, label = "Reading") {
+  if (!("speechSynthesis" in window)) return flashStatus("Read-aloud isn't supported in this browser.");
+  speechSynthesis.cancel();
+  readState.chunks = splitForSpeech(text);
+  readState.i = 0;
+  readState.paused = false;
+  readState.active = true;
+  $("readLabel").textContent = label;
+  $("readBar").classList.remove("hidden");
+  paintReadPause();
+  readNext();
+}
+function readNext() {
+  if (!readState.active) return;
+  if (readState.i >= readState.chunks.length) return stopReading();
+  const u = new SpeechSynthesisUtterance(readState.chunks[readState.i]);
+  u.rate = 1;
+  u.onstart = () => setState("talking", true);
+  u.onend = u.onerror = () => { readState.i++; readNext(); };
+  speechSynthesis.speak(u);
+}
+function togglePauseReading() {
+  if (!readState.active) return;
+  if (readState.paused) speechSynthesis.resume(); else speechSynthesis.pause();
+  readState.paused = !readState.paused;
+  paintReadPause();
+}
+function stopReading() {
+  readState.active = false;
+  speechSynthesis.cancel();
+  setState("talking", false);
+  $("readBar").classList.add("hidden");
+}
+function paintReadPause() { $("readPause").innerHTML = icon(readState.paused ? "play" : "pause"); }
+$("readPause").onclick = togglePauseReading;
+$("readStop").onclick = stopReading;
+
+async function extractText(f) {
+  const name = f.name.toLowerCase();
+  if (name.endsWith(".pdf")) {
+    await loadScript(PDFJS);
+    pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+    const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
+    let out = "";
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      out += content.items.map((i) => i.str).join(" ") + "\n";
+    }
+    return out;
+  }
+  if (name.endsWith(".docx")) {
+    await loadScript(MAMMOTH);
+    const r = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+    return r.value;
+  }
+  return await f.text();
+}
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  wake();
+  addMsg("user", "📎 " + f.name);
+  const dots = typingBubble();
+  try {
+    const text = await extractText(f);
+    dots.remove();
+    if (!text.trim()) return addMsg("bot", "I couldn't find any text in that file.");
+    lastFileText = text;
+    const words = text.split(/\s+/).filter(Boolean).length;
+    addMsg("bot", `Got "${f.name}" (${words} words). What should I do?\n• Type "read it" to hear it\n• Type "summarize it"\n• Type "quiz me"`);
+  } catch (err) {
+    dots.remove();
+    addMsg("bot", "⚠️ Couldn't read that file: " + err.message);
+  }
+};
+
+async function getTranscript(id, summarize = false) {
+  const dots = typingBubble();
+  try {
+    const r = await fetch(HELPER + "/transcript", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id })
+    });
+    const d = await r.json();
+    dots.remove();
+    if (!d.text) return addMsg("bot", d.message);
+    lastFileText = d.text;
+    const words = d.text.split(/\s+/).length;
+    if (summarize) {
+      addMsg("bot", `Transcript ready (${words} words). Summarizing…`);
+      askAI("Summarize the video.", false, "Summarize this video transcript in 6 short bullet points. Ignore the usual word limit.\n\n" + d.text.slice(0, 15000));
+    } else {
+      addMsg("bot", `Transcript ready (${words} words). Type "read it", "summarize it", or "quiz me".`);
+    }
+  } catch {
+    dots.remove();
+    addMsg("bot", "Transcripts need the desktop helper. Start nova_helper.py, then try again.");
+  }
+}
+
+function exportChat() {
+  const lines = chat.filter((m) => m.text || m.video).map((m) =>
+    m.video ? `[Video] https://www.youtube.com/watch?v=${m.video.id}`
+            : `**${m.role === "user" ? "You" : "Nova"}:** ${m.text}`);
+  const blob = new Blob([`# Nova chat\n\n${lines.join("\n\n")}\n`], { type: "text/markdown" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "nova-chat-" + Date.now() + ".md";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("exportBtn").onclick = () => { exportChat(); flashStatus("Chat exported"); };
 
 /* ---------- Main input handler ---------- */
 function handleInput(raw, fromVoice = false) {
@@ -844,6 +1053,7 @@ function init() {
   $("stopMusic").innerHTML = icon("stop") + " Stop";
   $("pomoStart").innerHTML = "Start";
   mountAvatars();
+  $("attachBtn").innerHTML = icon("paperclip");
   paintSpeakBtn();
   renderAll();
   paintPomo();

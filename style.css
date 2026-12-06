@@ -214,3 +214,22 @@ body.focus .avatar-slot.big { filter: drop-shadow(0 0 22px rgba(124,92,255,.6));
   .yt-item img { width: 90px; }
   .avatar-slot.big { width: 150px; height: 195px; }
 }
+
+/* Hide all scrollbars (content still scrolls with mouse wheel / touch) */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+.attach { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface2); color: var(--text); cursor: pointer; display: grid; place-items: center; flex-shrink: 0; }
+.attach:hover { color: var(--accent); }
+.readbar {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  padding: 8px 12px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border);
+  box-shadow: var(--shadow); font-size: 14px;
+}
+.readbar button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; display: grid; place-items: center; }
+.readbar button:hover { border-color: var(--accent); }
+.msg { position: relative; }
+.msg.bot.has-speak { padding-bottom: 34px; }
+.msg-speak { position: absolute; right: 8px; bottom: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; opacity: .8; }
+.msg-speak:hover { color: var(--accent); opacity: 1; }
+.msg-speak .ico { width: 16px; height: 16px; }
