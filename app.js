@@ -1,6 +1,19 @@
 const $ = (id) => document.getElementById(id);
 const KEY_STORE = "nova_gemini_key", MODEL_STORE = "nova_gemini_model_v2";
-const THEME_STORE = "nova_theme", NOTES_STORE = "nova_notes";
+const THEME_STORE = "nova_theme", NOTES_STORE = "nova_notes", YT_STORE = "nova_yt_key";
+const NAME_STORE = "nova_name";
+const HELPER = "http://127.0.0.1:8765"; // Nova Desktop Helper running on this PC
+const HELP_TEXT = "Here is what I can do:\n" +
+  "• Chat with me about anything (needs Gemini key)\n" +
+  "• Open websites: 'open YouTube', 'open github', 'open example.com'\n" +
+  "• Play YouTube: paste a link, or 'youtube lo-fi music'\n" +
+  "• Music: tap 🎵, then 'play music', 'next', 'stop music'\n" +
+  "• Timers: 'timer 10 minutes'\n" +
+  "• Notes: 'note buy milk', 'show notes'\n" +
+  "• Math: 'what is 12*8' or 'calculate 25+17'\n" +
+  "• Fun: 'roll a dice', 'flip a coin', 'tell me a joke', 'random number 1 to 50'\n" +
+  "• Computer control (with Desktop Helper): 'open folder Downloads', 'create folder Projects on desktop', 'open app Notepad', 'close app Spotify', 'check helper'";
+const YT_RE = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/;
 
 const SITES = {
   youtube: "https://www.youtube.com", google: "https://www.google.com",
@@ -31,6 +44,7 @@ $("themeBtn").onclick = () =>
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 
 /* ---------- Helpers ---------- */
+const mascotIsOn = (cls, on) => document.body.classList.toggle(cls, on);
 function setStatus(s) { $("status").textContent = s; }
 
 function addMsg(role, text) {
@@ -54,6 +68,8 @@ function speak(text) {
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.rate = 1.05;
+  u.onstart = () => mascotIsOn("speaking", true);
+  u.onend = () => mascotIsOn("speaking", false);
   speechSynthesis.speak(u);
 }
 
@@ -72,8 +88,8 @@ if (SR) {
   rec = new SR();
   rec.lang = "en-US";
   rec.interimResults = false;
-  rec.onstart = () => { $("micBtn").classList.add("listening"); setStatus("Listening…"); };
-  rec.onend = () => { $("micBtn").classList.remove("listening"); setStatus("Ready"); };
+  rec.onstart = () => { $("micBtn").classList.add("listening"); mascotIsOn("listening", true); setStatus("Listening…"); };
+  rec.onend = () => { $("micBtn").classList.remove("listening"); mascotIsOn("listening", false); setStatus("Ready"); };
   rec.onresult = (e) => handleInput(e.results[0][0].transcript);
   rec.onerror = (e) => setStatus("Mic error: " + e.error);
 } else {
@@ -117,6 +133,82 @@ function playTrack(i) {
   return "Playing " + tracks[i].name;
 }
 
+/* ---------- YouTube inside Nova ---------- */
+function addVideo(id, title = "") {
+  document.querySelector(".welcome")?.remove();
+  const wrap = document.createElement("div");
+  wrap.className = "msg bot video";
+  wrap.innerHTML =
+    `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" ` +
+    `allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>` +
+    `<div class="yt-foot"><span class="yt-title"></span> <a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener">Open on YouTube ↗</a></div>`;
+  wrap.querySelector(".yt-title").textContent = title ? title + " · " : "";
+  $("chat").appendChild(wrap);
+  wrap.scrollIntoView({ behavior: "smooth", block: "end" });
+}
+
+async function youtubeSearch(q) {
+  const key = localStorage.getItem(YT_STORE);
+  if (!key) {
+    addMsg("bot", "To search YouTube inside Nova, add a free YouTube Data API key in Settings (⚙️). You can also paste a YouTube link and I'll play it here.");
+    openModal();
+    return;
+  }
+  const dots = typingBubble();
+  try {
+    const url = "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=5&q=" +
+      encodeURIComponent(q) + "&key=" + encodeURIComponent(key);
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error?.message || res.statusText);
+    dots.remove();
+    const box = addMsg("bot", `Results for "${q}". Tap one to play it here:`);
+    const list = document.createElement("div");
+    list.className = "yt-results";
+    data.items.forEach((it) => {
+      const btn = document.createElement("button");
+      btn.className = "yt-item";
+      const img = document.createElement("img");
+      img.src = (it.snippet.thumbnails.medium || it.snippet.thumbnails.default).url;
+      img.alt = "";
+      const label = document.createElement("span");
+      label.textContent = it.snippet.title;
+      btn.append(img, label);
+      btn.onclick = () => addVideo(it.id.videoId, it.snippet.title);
+      list.appendChild(btn);
+    });
+    box.appendChild(list);
+  } catch (err) {
+    dots.remove();
+    addMsg("bot", "⚠️ YouTube search failed: " + err.message);
+  }
+}
+
+/* ---------- Desktop Helper (lets Nova open folders/apps on this PC) ---------- */
+async function runHelper(action, payload = {}) {
+  const dots = typingBubble();
+  let msg;
+  try {
+    const res = action === "ping"
+      ? await fetch(HELPER + "/ping")
+      : await fetch(HELPER + "/" + action, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+    msg = (await res.json()).message;
+  } catch {
+    msg = "The desktop helper isn't running on this PC yet. Start nova_helper.py (see the setup guide), then try again.";
+  }
+  dots.remove();
+  addMsg("bot", msg);
+  speak(msg);
+}
+
+document.querySelectorAll(".mascot").forEach((m) => {
+  m.onclick = () => speak("Hi! I'm Mochi, Nova's helper. Ask me anything!");
+});
+
 /* ---------- Notes ---------- */
 const getNotes = () => JSON.parse(localStorage.getItem(NOTES_STORE) || "[]");
 
@@ -128,6 +220,7 @@ function openWebsite(name) {
     window.open(key.startsWith("http") ? key : "https://" + key, "_blank");
     return "Opening " + key + "…";
   }
+  if (!key.includes(".")) { runHelper("open-app", { name: key }); return ""; }
   return "I can open these websites: " + Object.keys(SITES).join(", ") +
          ", or any address like example.com.";
 }
@@ -135,6 +228,17 @@ function openWebsite(name) {
 function localCommand(text) {
   const t = text.toLowerCase().trim();
   let m;
+
+  const yt = text.match(YT_RE);
+  if (yt) {
+    addVideo(yt[1]);
+    return "Playing it here in Nova.";
+  }
+  if ((m = t.match(/^(?:play|watch|search|find)?\s*(?:a )?(?:youtube|video)\s+(?:video\s+)?(?:of |for |about )?(.+)$/)) ||
+      (m = t.match(/^play\s+(.+?)\s+(?:on )?youtube$/))) {
+    youtubeSearch(m[1].trim());
+    return "";
+  }
 
   if (/^(clear|reset)( the)? chat$/.test(t)) {
     $("chat").innerHTML = "";
@@ -145,6 +249,51 @@ function localCommand(text) {
     return "It's " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (/what('s| is) (the )?date|what day/.test(t))
     return "Today is " + new Date().toLocaleDateString([], { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+
+  if ((m = text.match(/^open\s+(?:the\s+)?folder\s+(.+)$/i))) { runHelper("open-folder", { name: m[1].trim() }); return ""; }
+  if ((m = text.match(/^(?:create|make|new)\s+(?:a\s+)?folder\s+(?:called\s+|named\s+)?(.+?)(?:\s+(?:on|in)\s+(?:my\s+)?(desktop|documents|downloads))?$/i))) {
+    runHelper("create-folder", { name: m[1].trim(), location: m[2] || "" });
+    return "";
+  }
+  if ((m = text.match(/^open\s+(?:the\s+)?app\s+(.+)$/i))) { runHelper("open-app", { name: m[1].trim() }); return ""; }
+  if ((m = text.match(/^(?:close|quit|kill)\s+(?:the\s+)?app\s+(.+)$/i)) || (m = text.match(/^(?:close|quit|kill)\s+(?:the\s+)?(.+?)\s+app$/i))) {
+    runHelper("close-app", { name: m[1].trim() });
+    return "";
+  }
+  if (/^(check|ping|test) helper$/.test(t)) { runHelper("ping"); return ""; }
+
+  if ((m = t.match(/^(?:calculate|calc|what is|what's)\s+([\d\s+\-*/().%^]+)$/)) && /[+\-*/%^]/.test(m[1])) {
+    const expr = m[1].replace(/\^/g, "**");
+    try {
+      const v = Function('"use strict"; return (' + expr + ");")();
+      return `${expr.trim()} = ${Number(v.toFixed ? +v.toFixed(10) : v)}`;
+    } catch { return "I couldn't calculate that."; }
+  }
+  if (/^(roll )?(a )?dice$|^roll$/.test(t)) return "🎲 You rolled a " + (1 + Math.floor(Math.random() * 6)) + ".";
+  if (/^(flip )?(a )?coin$|flip a coin/.test(t)) return "🪙 " + (Math.random() < 0.5 ? "Heads" : "Tails") + "!";
+  if ((m = t.match(/^random(?: number)?(?: from (\d+) to (\d+))?$/))) {
+    const lo = +(m[1] ?? 1), hi = +(m[2] ?? 100);
+    return "🎯 Your random number: " + (lo + Math.floor(Math.random() * (hi - lo + 1)));
+  }
+  if (/^(tell me a )?joke$/.test(t)) {
+    const jokes = [
+      "Why do programmers prefer dark mode? Because light attracts bugs! 🐛",
+      "Why did the computer go to the doctor? It had a virus. 🦠",
+      "I told my laptop a joke. It didn't laugh. It just crashed. 💻",
+      "Why don't skeletons fight each other? They don't have the guts. 💀",
+      "What do you call a sleeping bull? A bulldozer. 🐂"
+    ];
+    return jokes[Math.floor(Math.random() * jokes.length)];
+  }
+  if ((m = text.match(/^my name is\s+(.+)$/i))) {
+    localStorage.setItem(NAME_STORE, m[1].trim());
+    return `Nice to meet you, ${m[1].trim()}! 😊`;
+  }
+  if (/^(what is|what's) my name\??$/.test(t)) {
+    const n = localStorage.getItem(NAME_STORE);
+    return n ? `Your name is ${n}.` : "I don't know your name yet. Say 'my name is ...'.";
+  }
+  if (/^(help|commands|what can you do)\??$/.test(t)) return HELP_TEXT;
 
   if ((m = t.match(/^(?:search|google)\s+(.+)/))) {
     window.open("https://www.google.com/search?q=" + encodeURIComponent(m[1]), "_blank");
@@ -205,6 +354,7 @@ async function askAI(text) {
   history.push({ role: "user", content: text });
   const dots = typingBubble();
   setStatus("Thinking…");
+  mascotIsOn("thinking", true);
   try {
     const model = localStorage.getItem(MODEL_STORE) || "gemini-3.5-flash-lite";
     const contents = history.slice(1).slice(-20).map((m) => ({
@@ -236,6 +386,7 @@ async function askAI(text) {
     dots.remove();
     addMsg("bot", "⚠️ " + err.message);
   }
+  mascotIsOn("thinking", false);
   setStatus("Ready");
 }
 
@@ -245,6 +396,7 @@ function handleInput(raw) {
   if (!text) return;
   addMsg("user", text);
   const local = localCommand(text);
+  if (local === "") return;
   if (local !== null) {
     addMsg("bot", local);
     speak(local);
@@ -264,12 +416,14 @@ document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => handleInput
 /* ---------- Settings ---------- */
 $("settingsBtn").onclick = () => {
   $("apiKey").value = localStorage.getItem(KEY_STORE) || "";
+  $("ytKey").value = localStorage.getItem(YT_STORE) || "";
   $("model").value = localStorage.getItem(MODEL_STORE) || "gemini-3.5-flash-lite";
   openModal();
 };
 $("saveSettings").onclick = () => {
   localStorage.setItem(KEY_STORE, $("apiKey").value.trim());
   localStorage.setItem(MODEL_STORE, $("model").value);
+  localStorage.setItem(YT_STORE, $("ytKey").value.trim());
   closeModal();
   addMsg("bot", "Settings saved ✅");
 };

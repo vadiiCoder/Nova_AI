@@ -1,5 +1,5 @@
-const CACHE = "nova-v4";
-const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg"];
+const CACHE = "nova-v6";
+const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icon.svg", "nova_helper.py"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

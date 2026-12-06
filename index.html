@@ -16,7 +16,7 @@
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <div class="logo">N</div>
+        <div class="mascot sm"><div class="bob"><div class="blob"><div class="shine"></div><div class="eyes"><i></i><i></i></div><div class="mouth"></div><div class="blush l"></div><div class="blush r"></div></div><div class="shadow"></div></div></div>
         <div><h1>Nova</h1><p id="status">Ready</p></div>
       </div>
       <div class="actions">
@@ -29,6 +29,7 @@
 
     <main id="chat" class="chat">
       <div class="welcome">
+        <div class="mascot"><div class="bob"><div class="blob"><div class="shine"></div><div class="eyes"><i></i><i></i></div><div class="mouth"></div><div class="blush l"></div><div class="blush r"></div></div><div class="shadow"></div></div></div>
         <h2>Hi, I'm Nova 👋</h2>
         <p>Type or tap the mic and talk to me. Ask me anything, or try a command below.</p>
         <div class="chips">
@@ -36,7 +37,8 @@
           <button class="chip" data-q="timer 5 minutes">Timer 5 min</button>
           <button class="chip" data-q="note buy milk tomorrow">Save a note</button>
           <button class="chip" data-q="what is the time">What time is it?</button>
-          <button class="chip" data-q="Give me a fun fact about space">Fun fact</button>
+          <button class="chip" data-q="roll a dice">Roll dice</button>
+          <button class="chip" data-q="help">What can you do?</button>
         </div>
       </div>
     </main>
@@ -59,6 +61,9 @@
         <select id="model">
           <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (recommended)</option>
         </select>
+      </label>
+      <label>YouTube Data API key (optional, for searching videos)
+        <input id="ytKey" type="password" placeholder="AIza...">
       </label>
       <p class="hint">Get a free key at aistudio.google.com/apikey (no card needed). It is saved only in this browser.</p>
       <div class="row">
