@@ -1,5 +1,5 @@
 const $ = (id) => document.getElementById(id);
-const KEY_STORE = "nova_gemini_key", MODEL_STORE = "nova_gemini_model";
+const KEY_STORE = "nova_gemini_key", MODEL_STORE = "nova_gemini_model_v2";
 const THEME_STORE = "nova_theme", NOTES_STORE = "nova_notes";
 
 const SITES = {
@@ -206,7 +206,7 @@ async function askAI(text) {
   const dots = typingBubble();
   setStatus("Thinking…");
   try {
-    const model = localStorage.getItem(MODEL_STORE) || "gemini-2.5-flash";
+    const model = localStorage.getItem(MODEL_STORE) || "gemini-3.5-flash-lite";
     const contents = history.slice(1).slice(-20).map((m) => ({
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }]
@@ -264,7 +264,7 @@ document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => handleInput
 /* ---------- Settings ---------- */
 $("settingsBtn").onclick = () => {
   $("apiKey").value = localStorage.getItem(KEY_STORE) || "";
-  $("model").value = localStorage.getItem(MODEL_STORE) || "gemini-2.5-flash";
+  $("model").value = localStorage.getItem(MODEL_STORE) || "gemini-3.5-flash-lite";
   openModal();
 };
 $("saveSettings").onclick = () => {
